@@ -39,8 +39,9 @@ type Config struct {
 
 // ProxyURL is one entry from the config file.
 type ProxyURL struct {
-	Label string // display name shown in the top-level menu
-	URL   string // HTTP URL to proxy
+	Label    string // display name shown in the top-level menu
+	URL      string // HTTP URL to proxy
+	IsDirect bool   // true when the URL points directly to a file (not a directory)
 }
 
 // URLGroup is a named group of ProxyURLs shown under a titled section in the root gophermap.
@@ -100,6 +101,17 @@ func gopherType(name string) byte {
 	default:
 		return TypeBinary
 	}
+}
+
+// isDirectURL reports whether rawURL points directly to a file rather than a
+// browsable directory. A URL is considered a direct file link when it does NOT
+// end with "/" and its last path segment contains a dot (i.e. has an extension).
+func isDirectURL(rawURL string) bool {
+	if strings.HasSuffix(rawURL, "/") {
+		return false
+	}
+	segment := path.Base(rawURL)
+	return strings.Contains(segment, ".")
 }
 
 // ensureScheme prepends https:// if rawURL has no scheme.
@@ -229,7 +241,8 @@ func parseURLGroups(lines []string) []URLGroup {
 			label = strings.TrimSpace(trimmed[:idx])
 			rawURL = strings.TrimSpace(trimmed[idx+1:])
 		}
-		return ProxyURL{Label: label, URL: ensureScheme(rawURL)}
+		fullURL := ensureScheme(rawURL)
+		return ProxyURL{Label: label, URL: fullURL, IsDirect: isDirectURL(rawURL)}
 	}
 
 	i := 0
@@ -598,8 +611,16 @@ func buildRootGopherMap(cfg *Config, pcfg *proxyConfig) string {
 		}
 
 		for _, pu := range group.URLs {
-			selector := "/proxy/" + pu.URL
-			write("%c%s\t%s\t%s\t%d\r\n", TypeDirectory, pu.Label, selector, cfg.Host, cfg.Port)
+			if pu.IsDirect {
+				// Direct file link — use the appropriate Gopher type and a
+				// /download/ selector so the client fetches the file immediately.
+				t := gopherType(pu.URL)
+				selector := "/download/" + pu.URL
+				write("%c%s\t%s\t%s\t%d\r\n", t, pu.Label, selector, cfg.Host, cfg.Port)
+			} else {
+				selector := "/proxy/" + pu.URL
+				write("%c%s\t%s\t%s\t%d\r\n", TypeDirectory, pu.Label, selector, cfg.Host, cfg.Port)
+			}
 		}
 
 		// Blank spacer between groups (but not after the last one)
@@ -755,7 +776,11 @@ func main() {
 	cl.logf("INFO Host   : %s", *host)
 	if pcfg != nil && len(pcfg.allURLs()) > 1 {
 		for i, pu := range pcfg.allURLs() {
-			cl.logf("INFO Source[%d]: %s -> %s", i+1, pu.Label, pu.URL)
+			kind := "directory"
+			if pu.IsDirect {
+				kind = "file"
+			}
+			cl.logf("INFO Source[%d]: %s -> %s (%s)", i+1, pu.Label, pu.URL, kind)
 		}
 	} else {
 		cl.logf("INFO Source : %s", cfg.BaseURL)
