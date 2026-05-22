@@ -506,8 +506,12 @@ func parseApacheIndex(rawURL string) (title string, entries []DirEntry, err erro
 				}
 				resolved := base.ResolveReference(ref)
 				isDir := strings.HasSuffix(href, "/")
+				decodedName, decErr := url.PathUnescape(href)
+				if decErr != nil {
+					decodedName = href
+				}
 				entries = append(entries, DirEntry{
-					Name:  href,
+					Name:  decodedName,
 					URL:   resolved.String(),
 					IsDir: isDir,
 				})
