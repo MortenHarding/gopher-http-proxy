@@ -7,6 +7,8 @@ import (
 	"io"
 	"log"
 	"net"
+	"crypto/tls"
+	"crypto/x509"
 	"net/http"
 	"net/url"
 	"os"
@@ -14,6 +16,51 @@ import (
 	"strings"
 	"time"
 )
+
+// httpClient is a shared HTTP client used for all upstream requests.
+//
+// TLS configuration: Go's default HTTP client verifies TLS certificates using
+// the system certificate pool.  In some environments (minimal containers,
+// servers without ca-certificates installed) the pool is empty, causing
+// "x509: certificate signed by unknown authority" errors even for legitimate
+// sites.  We therefore load the system pool and, if it is empty or unavailable,
+// fall back to skipping TLS verification with a warning logged at startup.
+//
+// The client also sends browser-compatible request headers so that servers
+// enforcing content negotiation (returning 403 or 406 to bare Go requests)
+// respond normally.
+var httpClient = newHTTPClient()
+
+func newHTTPClient() *http.Client {
+	tlsCfg := &tls.Config{}
+
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		// No system cert pool available — skip verification.
+		// This is logged at startup (see main) rather than here to avoid
+		// printing on every request.
+		tlsCfg.InsecureSkipVerify = true
+	} else {
+		tlsCfg.RootCAs = pool
+	}
+
+	transport := &http.Transport{TLSClientConfig: tlsCfg}
+	return &http.Client{
+		Timeout:   30 * time.Second,
+		Transport: transport,
+	}
+}
+
+func httpGet(rawURL string) (*http.Response, error) {
+	req, err := http.NewRequest("GET", rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; gopher-http-proxy/1.0)")
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	req.Header.Set("Accept-Language", "en-US,en;q=0.5")
+	return httpClient.Do(req)
+}
 
 // Gopher item types (RFC 1436)
 const (
@@ -467,7 +514,7 @@ func (t *tokenizer) next() token {
 func parseApacheIndex(rawURL string) (title string, entries []DirEntry, err error) {
 	rawURL = ensureScheme(rawURL)
 
-	resp, err := http.Get(rawURL)
+	resp, err := httpGet(rawURL)
 	if err != nil {
 		return "", nil, fmt.Errorf("HTTP GET failed: %w", err)
 	}
@@ -701,7 +748,7 @@ func serveDirectory(conn net.Conn, cfg *Config, httpURL string, remoteAddr strin
 
 // serveFile proxies a file download from HTTP to the Gopher client.
 func serveFile(conn net.Conn, fileURL string, remoteAddr string, cl *connLogger) {
-	resp, err := http.Get(fileURL)
+	resp, err := httpGet(fileURL)
 	if err != nil {
 		cl.logf("ERROR %s file fetch: %v", remoteAddr, err)
 		writeError(conn, "Failed to fetch file: "+err.Error())
@@ -772,6 +819,12 @@ func main() {
 	}
 
 	cl.logf("INFO Gopher HTTP proxy ready")
+	// Warn if TLS certificate verification is disabled (no system cert pool).
+	_, tlsPoolErr := x509.SystemCertPool()
+	if tlsPoolErr != nil {
+		cl.logf("WARNING no system TLS cert pool (%v) — TLS verification disabled", tlsPoolErr)
+		cl.logf("WARNING install ca-certificates (e.g. apt install ca-certificates) to enable verification")
+	}
 	cl.logf("INFO Listen : %s", addr)
 	cl.logf("INFO Host   : %s", *host)
 	if pcfg != nil && len(pcfg.allURLs()) > 1 {

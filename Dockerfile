@@ -1,15 +1,16 @@
-FROM golang:alpine
+FROM golang:alpine AS builder
+
+RUN apk --no-cache add git ca-certificates \
+ && git clone https://github.com/MortenHarding/gopher-http-proxy.git /src
+
+WORKDIR /src
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /httpproxy .
+
+FROM scratch
+
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /httpproxy /httpproxy
 
 EXPOSE 7070/tcp
-
-RUN apk --update add git \
-&& git clone https://github.com/MortenHarding/gopher-http-proxy.git \
-&& cd gopher-http-proxy \
-&& go build -o /go/httpproxy . \
-&& cd /go \
-&& rm -rf ./gopher-http-proxy \
-&& mkdir -p /var/cnf
-
 WORKDIR /var/cnf
-
-ENTRYPOINT ["/go/httpproxy"]
+ENTRYPOINT ["/httpproxy"]
