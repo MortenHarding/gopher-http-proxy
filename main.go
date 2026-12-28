@@ -211,8 +211,8 @@ func (pc *proxyConfig) allURLs() []ProxyURL {
 //	[urls]
 //	Bitsavers.org
 //	_______________________________
-//	Software archive   | https://bitsavers.org/bits/
-//	Computing archive  | https://bitsavers.org/pdf/
+//	Software archive   | https://bitsavers.trailing-edge.com/bits/
+//	Computing archive  | https://bitsavers.trailing-edge.com/pdf/
 //
 //	GNU
 //	_______________________________
@@ -376,8 +376,8 @@ func writeExampleConfig() {
 [urls]
 Bitsavers.org
 _______________________________
-Bitsavers PDF archive    | https://bitsavers.org/pdf/
-Bitsavers bits archive   | https://bitsavers.org/bits/
+Bitsavers PDF archive    | https://bitsavers.trailing-edge.com/pdf/
+Bitsavers bits archive   | https://bitsavers.trailing-edge.com/bits/
 
 GNU
 _______________________________
@@ -778,7 +778,7 @@ func writeError(conn net.Conn, msg string) {
 func main() {
 	host := flag.String("host", "localhost", "Hostname advertised in gopher map entries")
 	port := flag.Int("port", 7070, "TCP port to listen on")
-	baseURL := flag.String("url", "https://bitsavers.org/pdf/", "HTTP URL to proxy (used when no config file is present)")
+	baseURL := flag.String("url", "https://bitsavers.trailing-edge.com/pdf/", "HTTP URL to proxy (used when no config file is present)")
 	logFile := flag.String("log", "", "Path to connection log file (default: log to stderr only)")
 	flag.Parse()
 

@@ -49,6 +49,73 @@ go build -o gopher-http-proxy .
 
 ---
 
+## Docker
+
+### Build the image
+
+From the directory containing the `Dockerfile`:
+
+```bash
+docker build --no-cache -t mhardingdk/gopher:httpproxy .
+```
+
+The `Dockerfile` clones the source from
+`https://github.com/MortenHarding/gopher-http-proxy.git`, so the image contains
+what has been pushed to GitHub, not your local files. `--no-cache` makes Docker
+clone again instead of reusing an earlier, cached copy.
+
+### Run the container
+
+Run from the directory containing your `gopher-proxy.conf`:
+
+```bash
+docker run -d \
+  --name gopher-httpproxy \
+  --restart unless-stopped \
+  -p 7070:7070 \
+  -v "$(pwd)/gopher-proxy.conf:/var/cnf/gopher-proxy.conf:ro" \
+  mhardingdk/gopher:httpproxy \
+  -host localhost
+```
+
+Replace `localhost` with the hostname your Gopher clients use to reach the
+server. The proxy reads its config file from `/var/cnf` inside the container.
+Arguments after the image name are passed to the proxy as flags.
+
+The port in the generated menus is the value of `-port`, so both sides of `-p`
+must match it. To serve on the standard Gopher port 70:
+
+```bash
+docker run -d \
+  --name gopher-httpproxy \
+  --restart unless-stopped \
+  -p 70:70 \
+  -v "$(pwd)/gopher-proxy.conf:/var/cnf/gopher-proxy.conf:ro" \
+  mhardingdk/gopher:httpproxy \
+  -host gopher.example.com \
+  -port 70
+```
+
+### Logs
+
+The connection log goes to stderr, so Docker captures it:
+
+```bash
+docker logs -f gopher-httpproxy
+```
+
+### Stop and remove
+
+```bash
+docker stop gopher-httpproxy
+docker rm gopher-httpproxy
+```
+
+After editing `gopher-proxy.conf`, restart the container with
+`docker restart gopher-httpproxy`.
+
+---
+
 ## Usage
 
 ```
@@ -59,14 +126,14 @@ go build -o gopher-http-proxy .
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `-url` | `https://bitsavers.org/pdf/` | The HTTP URL to proxy. The scheme (`https://`) is added automatically if omitted. Ignored when a config file with multiple URLs is present. |
+| `-url` | `https://bitsavers.trailing-edge.com/pdf/` | The HTTP URL to proxy. The scheme (`https://`) is added automatically if omitted. Ignored when a config file with multiple URLs is present. |
 | `-host` | `localhost` | Hostname advertised inside generated Gopher map entries. Should match the hostname your Gopher clients will connect to. |
 | `-port` | `7070` | TCP port to listen on. Port 70 is the standard Gopher port and requires root on Linux; `7070` is the default to allow running without elevated privileges. |
 | `-log` | _(stderr only)_ | Path to a log file. Connection events are written to **both** stderr and this file simultaneously. If omitted, output goes to stderr only. |
 
 ### Examples
 
-Run with all defaults (proxies `https://bitsavers.org/pdf/` on port 7070):
+Run with all defaults (proxies `https://bitsavers.trailing-edge.com/pdf/` on port 7070):
 
 ```bash
 ./gopher-http-proxy
@@ -76,7 +143,7 @@ Override host and port for a public-facing server on the standard Gopher port:
 
 ```bash
 sudo ./gopher-http-proxy \
-  -url  bitsavers.org/pdf \
+  -url  bitsavers.trailing-edge.com/pdf \
   -host gopher.example.com \
   -port 70
 ```
@@ -169,8 +236,8 @@ Welcome to the Gopher HTTP proxy.
 [urls]
 Bitsavers.org
 _______________________________
-Bitsavers PDF archive    | https://bitsavers.org/pdf/
-Bitsavers bits archive   | https://bitsavers.org/bits/
+Bitsavers PDF archive    | https://bitsavers.trailing-edge.com/pdf/
+Bitsavers bits archive   | https://bitsavers.trailing-edge.com/bits/
 
 GNU
 _______________________________
@@ -238,12 +305,12 @@ Example log output:
 ```
 [2024-08-15 14:32:01] INFO Gopher HTTP proxy ready
 [2024-08-15 14:32:01] INFO Listen : :7070
-[2024-08-15 14:32:01] INFO Source[1]: Bitsavers PDF archive -> https://bitsavers.org/pdf/
+[2024-08-15 14:32:01] INFO Source[1]: Bitsavers PDF archive -> https://bitsavers.trailing-edge.com/pdf/
 [2024-08-15 14:32:01] INFO Source[2]: GNU FTP archive -> https://ftp.gnu.org/gnu/
 [2024-08-15 14:32:01] INFO Log file: /var/log/gopher-proxy.log
 [2024-08-15 14:32:05] CONNECT 192.168.1.42:51234
 [2024-08-15 14:32:05] REQUEST 192.168.1.42:51234 selector=""
-[2024-08-15 14:32:05] SERVED directory 192.168.1.42:51234 -> https://bitsavers.org/pdf/ (312 entries)
+[2024-08-15 14:32:05] SERVED directory 192.168.1.42:51234 -> https://bitsavers.trailing-edge.com/pdf/ (312 entries)
 ```
 
 ---
